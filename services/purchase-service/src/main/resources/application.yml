@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: purchase-service
+
+  datasource:
+    url: ${PURCHASE_DB_URL:jdbc:postgresql://localhost:5542/purchase_db}
+    username: ${PURCHASE_DB_APP_USER}
+    password: ${PURCHASE_DB_APP_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    url: ${PURCHASE_DB_URL:jdbc:postgresql://localhost:5542/purchase_db}
+    user: ${PURCHASE_DB_MIGRATOR_USER:${PURCHASE_DB_APP_USER}}
+    password: ${PURCHASE_DB_MIGRATOR_PASSWORD:${PURCHASE_DB_APP_PASSWORD}}
+    baseline-on-migrate: false
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+
+server:
+  port: ${SERVER_PORT:4003}
+
+app:
+  kafka:
+    topics:
+      purchase-events: purchase-events
+
+  outbox:
+    batch-size: 20
+    lease-duration-seconds: 120
+    poll-interval-ms: 1000
+    max-attempts: 10

@@ -21,7 +21,7 @@ public class WarrantyReminderScheduler {
   }
 
   @Scheduled(
-      cron = "${app.reminders.cron:0 5 0 * * *}",
+      cron = "${app.reminders.cron:0 35 12 * * *}",
       zone = "Asia/Colombo"
   )
   public void generateDueReminders() {

@@ -1,0 +1,60 @@
+spring:
+  application:
+    name: notification-service
+
+  datasource:
+    url: ${NOTIFICATION_DB_URL:jdbc:postgresql://localhost:5545/notification_db}
+    username: ${NOTIFICATION_DB_APP_USER}
+    password: ${NOTIFICATION_DB_APP_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    url: ${NOTIFICATION_DB_URL:jdbc:postgresql://localhost:5545/notification_db}
+    user: ${NOTIFICATION_DB_MIGRATOR_USER:${NOTIFICATION_DB_APP_USER}}
+    password: ${NOTIFICATION_DB_MIGRATOR_PASSWORD:${NOTIFICATION_DB_APP_PASSWORD}}
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+
+    consumer:
+      group-id: notification-service-group
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+    listener:
+      ack-mode: record
+
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8081/realms/warranty-platform}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://keycloak:8080/realms/warranty-platform/protocol/openid-connect/certs}
+
+server:
+  port: ${SERVER_PORT:4006}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+app:
+  kafka:
+    topics:
+      warranty-events: warranty-events

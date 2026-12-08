@@ -1,0 +1,66 @@
+spring:
+  application:
+    name: warranty-service
+
+  datasource:
+    url: ${WARRANTY_DB_URL:jdbc:postgresql://localhost:5543/warranty_db}
+    username: ${WARRANTY_DB_APP_USER}
+    password: ${WARRANTY_DB_APP_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    url: ${WARRANTY_DB_URL:jdbc:postgresql://localhost:5543/warranty_db}
+    user: ${WARRANTY_DB_MIGRATOR_USER:${WARRANTY_DB_APP_USER}}
+    password: ${WARRANTY_DB_MIGRATOR_PASSWORD:${WARRANTY_DB_APP_PASSWORD}}
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    consumer:
+      group-id: warranty-service-group
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+
+    listener:
+      ack-mode: record
+
+  security:
+      oauth2:
+        resourceserver:
+          jwt:
+            issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8081/realms/warranty-platform}
+            jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8081/realms/warranty-platform/protocol/openid-connect/certs}
+
+server:
+  port: ${SERVER_PORT:4004}
+
+app:
+  outbox:
+    batch-size: 20
+    lease-duration-seconds: 120
+    poll-interval-ms: 1000
+    max-attempts: 10
+    initial-delay-ms: 1000
+    max-delay-ms: 300000
+  reminders:
+    cron: "0 35 12 * * *"
+    default-days: 30,7,1
+
+  kafka:
+    topics:
+      purchase-events: purchase-events
+      warranty-events: warranty-events
