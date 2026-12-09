@@ -58,3 +58,7 @@ app:
   kafka:
     topics:
       warranty-events: warranty-events
+  grpc:
+    user-service:
+      host: ${USER_SERVICE_GRPC_HOST:user-service}
+      port: ${USER_SERVICE_GRPC_PORT:9001}

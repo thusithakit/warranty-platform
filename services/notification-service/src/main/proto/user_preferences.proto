@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package warranty.user.v1;
+
+option java_package = "com.thusithakit.contracts.user.v1";
+option java_multiple_files = true;
+option java_outer_classname = "UserPreferencesProto";
+
+service UserPreferencesService {
+  rpc GetUserPreferences(GetUserPreferencesRequest)
+      returns (GetUserPreferencesResponse);
+}
+
+message GetUserPreferencesRequest {
+  string keycloak_user_id = 1;
+}
+
+message GetUserPreferencesResponse {
+  bool found = 1;
+  repeated int32 warranty_reminder_days = 2;
+  bool in_app_notifications_enabled = 3;
+  bool email_notifications_enabled = 4;
+  bool push_notifications_enabled = 5;
+  string timezone = 6;
+}

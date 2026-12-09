@@ -22,7 +22,7 @@ spring:
             - id: warranty-service
               uri: ${WARRANTY_SERVICE_URL:http://warranty-service:4004}
               predicates:
-                - Path=/api/v1/warranties,/api/v1/warranties/**
+                - Path=/api/v1/warranties,/api/v1/warranties/**, /api/v1/internal/**
 
             - id: notification-service
               uri: ${NOTIFICATION_SERVICE_URL:http://notification-service:4006}

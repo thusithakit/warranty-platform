@@ -1,140 +1,95 @@
 package com.thusithakit.warrantyservice.service;
 
+import com.thusithakit.warrantyservice.client.UserPreferencesClient;
+import com.thusithakit.warrantyservice.client.UserPreferencesClient.UserPreferences;
 import com.thusithakit.warrantyservice.entity.Warranty;
-import com.thusithakit.warrantyservice.entity.WarrantyOutboxEvent;
-import com.thusithakit.warrantyservice.entity.WarrantyReminderDispatch;
-import com.thusithakit.warrantyservice.event.WarrantyExpiringSoonData;
-import com.thusithakit.warrantyservice.event.WarrantyExpiringSoonEventEnvelope;
-import com.thusithakit.warrantyservice.repository.WarrantyOutboxEventRepository;
-import com.thusithakit.warrantyservice.repository.WarrantyReminderDispatchRepository;
 import com.thusithakit.warrantyservice.repository.WarrantyRepository;
-import org.springframework.beans.factory.annotation.Value;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.ObjectMapper;
 
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.List;
-import java.util.UUID;
+import java.util.Map;
 
 @Service
 public class WarrantyReminderService {
 
-  private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Colombo");
+  private static final Logger log =
+      LoggerFactory.getLogger(WarrantyReminderService.class);
 
   private final WarrantyRepository warrantyRepository;
-  private final WarrantyReminderDispatchRepository dispatchRepository;
-  private final WarrantyOutboxEventRepository outboxRepository;
-  private final ObjectMapper objectMapper;
-
-  @Value("${app.reminders.default-days:30,7,1}")
-  private List<Integer> defaultReminderDays;
+  private final UserPreferencesClient userPreferencesClient;
+  private final WarrantyReminderPersistenceService persistenceService;
 
   public WarrantyReminderService(
       WarrantyRepository warrantyRepository,
-      WarrantyReminderDispatchRepository dispatchRepository,
-      WarrantyOutboxEventRepository outboxRepository,
-      ObjectMapper objectMapper
+      UserPreferencesClient userPreferencesClient,
+      WarrantyReminderPersistenceService persistenceService
   ) {
     this.warrantyRepository = warrantyRepository;
-    this.dispatchRepository = dispatchRepository;
-    this.outboxRepository = outboxRepository;
-    this.objectMapper = objectMapper;
+    this.userPreferencesClient = userPreferencesClient;
+    this.persistenceService = persistenceService;
   }
 
-  @Transactional
   public int generateDueReminders() {
-    LocalDate today = LocalDate.now(BUSINESS_ZONE);
-    LocalDate maximumDate = today.plusDays(365);
+
+    LocalDate searchFrom = LocalDate.now(ZoneId.of("Asia/Colombo"));
+    LocalDate searchUntil = searchFrom.plusDays(365);
 
     List<Warranty> warranties =
         warrantyRepository.findActiveWarrantiesEndingBetween(
-            today,
-            maximumDate
+            searchFrom,
+            searchUntil
         );
+
+    // Retrieve preferences once per user per scheduler execution.
+    Map<String, UserPreferences> preferencesCache = new HashMap<>();
 
     int generatedCount = 0;
 
     for (Warranty warranty : warranties) {
-      for (Integer daysBefore : defaultReminderDays) {
+
+      String userId = warranty.getUserId();
+
+      UserPreferences preferences = preferencesCache.computeIfAbsent(
+          userId,
+          userPreferencesClient::getPreferences
+      );
+
+      LocalDate today = LocalDate.now(
+          ZoneId.of(preferences.timezone())
+      );
+
+      for (Integer daysBefore : preferences.reminderDays()) {
 
         LocalDate scheduledFor =
             warranty.getEndDate().minusDays(daysBefore);
 
-        // Do not generate reminders before their scheduled date.
         if (scheduledFor.isAfter(today)) {
           continue;
         }
 
-        int inserted = dispatchRepository.insertIfAbsent(
-            warranty.getId(),
-            warranty.getUserId(),
-            warranty.getPurchaseId(),
+        boolean created = persistenceService.createReminderIfAbsent(
+            warranty,
             daysBefore,
             scheduledFor
         );
 
-        // A reminder for this interval already exists.
-        if (inserted == 0) {
-          continue;
+        if (created) {
+          generatedCount++;
         }
-
-        createOutboxEvent(warranty, daysBefore, scheduledFor);
-        generatedCount++;
       }
     }
 
+    log.info(
+        "Generated {} warranty reminders for {} warranties",
+        generatedCount,
+        warranties.size()
+    );
+
     return generatedCount;
-  }
-
-
-
-  private void createOutboxEvent(
-      Warranty warranty,
-      Integer daysBefore,
-      LocalDate scheduledFor
-  ) {
-    Instant occurredAt = Instant.now();
-
-    WarrantyReminderDispatch dispatch = dispatchRepository
-        .findByWarrantyAndDaysBefore(
-            warranty.getId(),
-            daysBefore
-        )
-        .orElseThrow(() -> new IllegalStateException(
-            "Reminder dispatch was inserted but could not be retrieved"
-        ));
-
-    WarrantyExpiringSoonData data = new WarrantyExpiringSoonData(
-        dispatch.getId(),
-        warranty.getId(),
-        warranty.getPurchaseId(),
-        warranty.getUserId(),
-        warranty.getEndDate(),
-        daysBefore,
-        scheduledFor
-    );
-
-    WarrantyExpiringSoonEventEnvelope envelope =
-        new WarrantyExpiringSoonEventEnvelope(
-            UUID.randomUUID(),
-            "WarrantyExpiringSoon",
-            1,
-            "WARRANTY",
-            warranty.getId(),
-            occurredAt,
-            data
-        );
-
-    WarrantyOutboxEvent outboxEvent = new WarrantyOutboxEvent(
-        warranty.getId(),
-        "WarrantyExpiringSoon",
-        objectMapper.valueToTree(envelope),
-        occurredAt
-    );
-
-    outboxRepository.save(outboxEvent);
   }
 }

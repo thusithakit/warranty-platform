@@ -11,6 +11,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.thusithakit.notificationservice.client.UserPreferencesClient;
+import com.thusithakit.notificationservice.client.UserPreferencesClient.NotificationPreferences;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Objects;
 
@@ -25,16 +28,21 @@ public class WarrantyNotificationService {
 
   private final InboxEventRepository inboxRepository;
   private final NotificationRepository notificationRepository;
+  private final UserPreferencesClient userPreferencesClient;
+  private final TransactionTemplate transactionTemplate;
 
   public WarrantyNotificationService(
       InboxEventRepository inboxRepository,
-      NotificationRepository notificationRepository
+      NotificationRepository notificationRepository,
+      UserPreferencesClient userPreferencesClient,
+      TransactionTemplate transactionTemplate
   ) {
     this.inboxRepository = inboxRepository;
     this.notificationRepository = notificationRepository;
+    this.userPreferencesClient = userPreferencesClient;
+    this.transactionTemplate = transactionTemplate;
   }
 
-  @Transactional
   public void processWarrantyExpired(
       EventEnvelope<WarrantyExpiredData> event
   ) {
@@ -42,39 +50,57 @@ public class WarrantyNotificationService {
 
     WarrantyExpiredData data = event.data();
 
-    if (!registerEvent(event.eventId(), event.eventType(),
-        event.aggregateId())) {
-      return;
-    }
+    // gRPC call happens outside the database transaction.
+    NotificationPreferences preferences =
+        userPreferencesClient.getPreferences(data.userId());
 
-    String title = "Warranty expired";
+    transactionTemplate.executeWithoutResult(status -> {
 
-    String message = data.endDate() == null
-        ? "One of your registered warranties has expired."
-        : "One of your registered warranties expired on "
-        + data.endDate() + ".";
+      if (!registerEvent(
+          event.eventId(),
+          event.eventType(),
+          event.aggregateId()
+      )) {
+        return;
+      }
 
-    Notification notification = new Notification(
-        data.userId(),
-        event.eventId(),
-        NotificationType.WARRANTY_EXPIRED,
-        title,
-        message,
-        "WARRANTY",
-        data.warrantyId()
-    );
+      if (!preferences.inAppEnabled()) {
+        log.info(
+            "Skipping in-app notification because user disabled it: userId={}, eventId={}",
+            data.userId(),
+            event.eventId()
+        );
+        return;
+      }
 
-    notificationRepository.save(notification);
+      String title = "Warranty expired";
 
-    log.info(
-        "Created warranty expiry notification: eventId={}, userId={}, warrantyId={}",
-        event.eventId(),
-        data.userId(),
-        data.warrantyId()
-    );
+      String message = data.endDate() == null
+          ? "One of your registered warranties has expired."
+          : "One of your registered warranties expired on "
+          + data.endDate() + ".";
+
+      Notification notification = new Notification(
+          data.userId(),
+          event.eventId(),
+          NotificationType.WARRANTY_EXPIRED,
+          title,
+          message,
+          "WARRANTY",
+          data.warrantyId()
+      );
+
+      notificationRepository.save(notification);
+
+      log.info(
+          "Created warranty expiry notification: eventId={}, userId={}, warrantyId={}",
+          event.eventId(),
+          data.userId(),
+          data.warrantyId()
+      );
+    });
   }
 
-  @Transactional
   public void processWarrantyExpiringSoon(
       EventEnvelope<WarrantyExpiringSoonData> event
   ) {
@@ -82,41 +108,60 @@ public class WarrantyNotificationService {
 
     WarrantyExpiringSoonData data = event.data();
 
-    if (!registerEvent(event.eventId(), event.eventType(),
-        event.aggregateId())) {
-      return;
-    }
+    // gRPC call happens outside the database transaction.
+    NotificationPreferences preferences =
+        userPreferencesClient.getPreferences(data.userId());
 
-    String title = data.daysBefore() == 1
-        ? "Warranty expires tomorrow"
-        : "Warranty expiring soon";
+    transactionTemplate.executeWithoutResult(status -> {
 
-    String message = data.daysBefore() == 1
-        ? "One of your warranties expires tomorrow ("
-        + data.endDate() + ")."
-        : "One of your warranties expires in "
-        + data.daysBefore() + " days ("
-        + data.endDate() + ").";
+      if (!registerEvent(
+          event.eventId(),
+          event.eventType(),
+          event.aggregateId()
+      )) {
+        return;
+      }
 
-    Notification notification = new Notification(
-        data.userId(),
-        event.eventId(),
-        NotificationType.WARRANTY_EXPIRING_SOON,
-        title,
-        message,
-        "WARRANTY",
-        data.warrantyId()
-    );
+      if (!preferences.inAppEnabled()) {
+        log.info(
+            "Skipping in-app notification because user disabled it: userId={}, eventId={}",
+            data.userId(),
+            event.eventId()
+        );
+        return;
+      }
 
-    notificationRepository.save(notification);
+      String title = data.daysBefore() == 1
+          ? "Warranty expires tomorrow"
+          : "Warranty expiring soon";
 
-    log.info(
-        "Created warranty expiring notification: eventId={}, userId={}, warrantyId={}, daysBefore={}",
-        event.eventId(),
-        data.userId(),
-        data.warrantyId(),
-        data.daysBefore()
-    );
+      String message = data.daysBefore() == 1
+          ? "One of your warranties expires tomorrow ("
+          + data.endDate() + ")."
+          : "One of your warranties expires in "
+          + data.daysBefore() + " days ("
+          + data.endDate() + ").";
+
+      Notification notification = new Notification(
+          data.userId(),
+          event.eventId(),
+          NotificationType.WARRANTY_EXPIRING_SOON,
+          title,
+          message,
+          "WARRANTY",
+          data.warrantyId()
+      );
+
+      notificationRepository.save(notification);
+
+      log.info(
+          "Created warranty expiring notification: eventId={}, userId={}, warrantyId={}, daysBefore={}",
+          event.eventId(),
+          data.userId(),
+          data.warrantyId(),
+          data.daysBefore()
+      );
+    });
   }
 
   private boolean registerEvent(
