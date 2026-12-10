@@ -34,6 +34,11 @@ spring:
               predicates:
                 - Path=/api/v1/users,/api/v1/users/**
 
+            - id: document-service
+              uri: http://document-service:4005
+              predicates:
+                - Path=/api/v1/documents/**
+
 server:
   port: ${SERVER_PORT:8080}
   shutdown: graceful

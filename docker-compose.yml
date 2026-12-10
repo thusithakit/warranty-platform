@@ -380,6 +380,29 @@ services:
       - internal-network
       - data-network
 
+
+  document-service:
+    build:
+      context: ./services/document-service
+      dockerfile: Dockerfile
+    container_name: warranty-document-service
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 4005
+      DB_URL: jdbc:postgresql://postgres-document:5432/document_db
+      DB_USERNAME: ${DOCUMENT_DB_USER}
+      DB_PASSWORD: ${DOCUMENT_DB_PASSWORD}
+      KEYCLOAK_ISSUER_URI: http://localhost:8081/realms/warranty-platform
+    ports:
+      - "4005:4005"
+    depends_on:
+      postgres-document:
+        condition: service_healthy
+    networks:
+      - internal-network
+      - data-network
+
+
 networks:
   gateway-network:
     name: warranty-gateway-network
